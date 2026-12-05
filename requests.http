@@ -1,0 +1,91 @@
+@baseUrl = http://127.0.0.1:8088
+@userId = customer-1
+
+### 新会话
+POST {{baseUrl}}/api/v1/complaint-assistant/messages
+Content-Type: application/json
+X-User-Id: {{userId}}
+
+{"content":"帮我看看投诉进度"}
+
+> {%
+    if (response.status === 200) {
+        client.global.set("sessionId", response.body.data.sessionId);
+    } else {
+        client.global.clear("sessionId");
+    }
+%}
+
+### 同会话补充单号
+POST {{baseUrl}}/api/v1/complaint-assistant/messages
+Content-Type: application/json
+X-User-Id: {{userId}}
+
+{"content":"C1001","sessionId":"{{sessionId}}"}
+
+### 从原文识别单号
+POST {{baseUrl}}/api/v1/complaint-assistant/messages
+Content-Type: application/json
+X-User-Id: {{userId}}
+
+{"content":"帮我查一下投诉单 C1001 的状态"}
+
+### 同时查工单和规范（启用示例规范库后使用）
+POST {{baseUrl}}/api/v1/complaint-assistant/messages
+Content-Type: application/json
+X-User-Id: {{userId}}
+
+{"content":"C1001 是安装漏水的投诉，查下进度，按售后规范我下一步该怎么办？"}
+
+### 仅查询规范
+POST {{baseUrl}}/api/v1/complaint-assistant/messages
+Content-Type: application/json
+X-User-Id: {{userId}}
+
+{"content":"按规范，安装漏水的售后投诉应如何处理？"}
+
+### 准备催办草稿
+POST {{baseUrl}}/api/v1/complaint-assistant/messages
+Content-Type: application/json
+X-User-Id: {{userId}}
+
+{"content":"帮我催办 C1001，希望售后反馈处理进展"}
+
+> {%
+    if (response.status === 200 && response.body.data.reminder) {
+        client.global.set("reminderSessionId", response.body.data.sessionId);
+        client.global.set("reminderDraftId", response.body.data.reminder.draftId);
+    } else {
+        client.global.clear("reminderSessionId");
+        client.global.clear("reminderDraftId");
+    }
+%}
+
+### 核对上一步的催办目标和正文后确认。重试这个请求得到同一个催办编号。
+POST {{baseUrl}}/api/v1/complaint-assistant/sessions/{{reminderSessionId}}/reminders/{{reminderDraftId}}/decision
+Content-Type: application/json
+X-User-Id: {{userId}}
+
+{"decision":"CONFIRM"}
+
+### 取消一份新准备的草稿
+POST {{baseUrl}}/api/v1/complaint-assistant/sessions/{{reminderSessionId}}/reminders/{{reminderDraftId}}/decision
+Content-Type: application/json
+X-User-Id: {{userId}}
+
+{"decision":"CANCEL"}
+
+### 逐条观察回复和工具事件
+POST {{baseUrl}}/api/v1/complaint-assistant/messages/stream
+Content-Type: application/json
+Accept: text/event-stream, application/json
+X-User-Id: {{userId}}
+
+{"content":"查一下投诉单 C1001 的进度"}
+
+### 恢复已保存的对话（沿用上面 JSON 示例保存的 sessionId）
+GET {{baseUrl}}/api/v1/complaint-assistant/sessions/{{sessionId}}/history
+X-User-Id: {{userId}}
+
+### 探测就绪状态
+GET {{baseUrl}}/actuator/health/readiness

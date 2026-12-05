@@ -1,0 +1,95 @@
+server:
+  address: 127.0.0.1
+  port: 8088
+  shutdown: graceful
+spring:
+  threads:
+    virtual:
+      enabled: true
+  application:
+    name: complaint-agent-assistant
+  lifecycle:
+    timeout-per-shutdown-phase: 210s
+  datasource:
+    url: jdbc:postgresql://192.168.56.10:5432/complaint_assistant
+    username: quality_agent
+    password: "${SPRING_DATASOURCE_PASSWORD:}"
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+      connection-timeout: 3000
+      validation-timeout: 2000
+  flyway:
+    enabled: true
+    clean-disabled: true
+    locations: classpath:db/migration
+  data:
+    redis:
+      client-type: lettuce
+      # Spring Boot 和 AgentScope 共用此 URL。启用 TLS 时使用 rediss://。
+      url: "redis://:local-redis-change-me@127.0.0.1:16379/0"
+      timeout: 2s
+      connect-timeout: 2s
+  mvc:
+    log-request-details: false
+    async:
+      request-timeout: 3m
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+      fail-on-numbers-for-enums: true
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+    default-statement-timeout: 5
+  global-config:
+    banner: false
+app:
+  agent:
+    # model-name 必填。api-key 留空时使用 DASHSCOPE_API_KEY。
+    # base-url 留空使用官方默认端点。自定义时请使用 DashScope 原生接口。
+    model-name: "${APP_AGENT_MODEL_NAME:qwen3.8-max}"
+    api-key: "${APP_AGENT_API_KEY:${DASHSCOPE_API_KEY:}}"
+    base-url: "${APP_AGENT_BASE_URL:}"
+    timeout: 30s
+    max-tokens: 1500
+    temperature: 0.1
+  policy-knowledge:
+    enabled: "${WEKNORA_ENABLED:true}"
+    base-url: "${WEKNORA_BASE_URL:}"
+    api-key: "${WEKNORA_API_KEY:}"
+    knowledge-base-id: "${WEKNORA_KNOWLEDGE_BASE_ID:}"
+    top-k: 3
+    min-score: "${WEKNORA_MIN_SCORE:0.6}"
+    timeout: 5s
+  openviking:
+    enabled: "${OPENVIKING_ENABLED:false}"
+    base-url: "${OPENVIKING_BASE_URL:http://127.0.0.1:1933}"
+    api-key: "${OPENVIKING_API_KEY:}"
+    namespace: "${OPENVIKING_NAMESPACE:complaint-assistant}"
+    timeout: "${OPENVIKING_TIMEOUT:5s}"
+  memory:
+    # 各副本使用相同的 Redis 工作区前缀，迁移旧会话时沿用原有前缀。
+    key-prefix: "complaint-assistant:conversation:"
+    # 工作区模板在各实例本地部署，共享路径由 SDK 路由到 Redis。
+    workspace: "${java.io.tmpdir}/complaint-assistant-workspace"
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db,redis
+logging:
+  level:
+    root: INFO
+    com.example.complaintassistant: INFO
+  pattern:
+    level: "%5p [traceId=%X{traceId:-}]"

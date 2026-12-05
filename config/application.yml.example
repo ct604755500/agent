@@ -1,0 +1,15 @@
+# 可选的本地外置配置。复制为同目录 application.yml 后通过 --spring.config.additional-location=file:./config/ 加载。
+# src/main/resources/application.yml 已包含完整默认配置，本文件只覆盖实际凭据。
+app:
+  agent:
+    model-name: ""
+    api-key: ""
+    base-url: ""
+  # 学习用配置，明确启用后使用仓库提供的示例条款。
+  policy-knowledge:
+    enabled: "${WEKNORA_ENABLED:false}"
+    base-url: "${WEKNORA_BASE_URL:}"
+    api-key: "${WEKNORA_API_KEY:}"
+    knowledge-base-id: "${WEKNORA_KNOWLEDGE_BASE_ID:}"
+    timeout: 5s
+    min-score: "${WEKNORA_MIN_SCORE:0.6}"
