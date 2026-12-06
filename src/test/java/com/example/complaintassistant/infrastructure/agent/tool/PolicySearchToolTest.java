@@ -9,6 +9,7 @@ import com.example.complaintassistant.domain.model.PolicyEvidence.Status;
 import com.example.complaintassistant.infrastructure.agent.tool.PolicySearchTool.SearchContext;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import reactor.core.publisher.Mono;
@@ -33,6 +34,24 @@ class PolicySearchToolTest {
         tool.searchComplaintPolicy("", context).block();
 
         assertEquals(PolicyEvidence.empty(Status.UNAVAILABLE), context.result());
+    }
+
+    @Test
+    void reusesRepeatedKeywordsAndLimitsDistinctRequests() {
+        List<String> requests = new ArrayList<>();
+        PolicySearchTool tool =
+                new PolicySearchTool(
+                        query -> {
+                            requests.add(query);
+                            return PolicyEvidence.empty(Status.NO_MATCH);
+                        },
+                        new ObjectMapper());
+        SearchContext context = new SearchContext();
+        for (String query : List.of("安装 漏水", " 安装 漏水 ", "安装", "售后", "保修")) {
+            tool.searchComplaintPolicy(query, context).block();
+        }
+        assertThat(requests).containsExactly("安装 漏水", "安装", "售后");
+        assertEquals(Status.NO_MATCH, context.result().status());
     }
 
     @Test

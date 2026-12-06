@@ -1,3 +1,11 @@
+spring:
+  data:
+    redis:
+      host: "192.168.56.10"
+      port: 16379
+      password: ""
+      database: 2
+
 # 可选的本地外置配置。复制为同目录 application.yml 后通过 --spring.config.additional-location=file:./config/ 加载。
 # src/main/resources/application.yml 已包含完整默认配置，本文件只覆盖实际凭据。
 app:

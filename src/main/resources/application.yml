@@ -13,7 +13,7 @@ spring:
   datasource:
     url: jdbc:postgresql://192.168.56.10:5432/complaint_assistant
     username: quality_agent
-    password: "${SPRING_DATASOURCE_PASSWORD:}"
+    password: "${SPRING_DATASOURCE_PASSWORD:9d9222eccbb7f29d272a8651b8b11117624c7734153f4808}"
     driver-class-name: org.postgresql.Driver
     hikari:
       maximum-pool-size: 10
@@ -27,8 +27,11 @@ spring:
   data:
     redis:
       client-type: lettuce
-      # Spring Boot 和 AgentScope 共用此 URL。启用 TLS 时使用 rediss://。
-      url: "redis://:local-redis-change-me@127.0.0.1:16379/0"
+      # 本机共享 Redis 的地址和密码见 config/application.yml。
+      host: 127.0.0.1
+      port: 16379
+      password: "${REDIS_PASSWORD:local-redis-change-me}"
+      database: 0
       timeout: 2s
       connect-timeout: 2s
   mvc:
@@ -50,23 +53,23 @@ app:
     # model-name 必填。api-key 留空时使用 DASHSCOPE_API_KEY。
     # base-url 留空使用官方默认端点。自定义时请使用 DashScope 原生接口。
     model-name: "${APP_AGENT_MODEL_NAME:qwen3.8-max}"
-    api-key: "${APP_AGENT_API_KEY:${DASHSCOPE_API_KEY:}}"
+    api-key: "${APP_AGENT_API_KEY:${DASHSCOPE_API_KEY:sk-ws-H.YELHYXL.DIC9.MEUCIHkyfYG8h6XmFhJfDHwwbxvQmhIcztv2UmhH8PTUBxMhAiEArgTMtghFBDAtJpzWv57YIgDxhfB2M7HktIcdpd2Cwdc}}"
     base-url: "${APP_AGENT_BASE_URL:}"
     timeout: 30s
     max-tokens: 1500
     temperature: 0.1
   policy-knowledge:
     enabled: "${WEKNORA_ENABLED:true}"
-    base-url: "${WEKNORA_BASE_URL:}"
-    api-key: "${WEKNORA_API_KEY:}"
-    knowledge-base-id: "${WEKNORA_KNOWLEDGE_BASE_ID:}"
+    base-url: "${WEKNORA_BASE_URL:http://127.0.0.1:18080/api/v1}"
+    api-key: "${WEKNORA_API_KEY:sk-SMeqE_8W4YTG3r00yTKjFzIbrh1MflrrECM4hap3i08}"
+    knowledge-base-id: "${WEKNORA_KNOWLEDGE_BASE_ID:c7aea703-1e5a-4e72-9712-980d5a7948d6}"
     top-k: 3
     min-score: "${WEKNORA_MIN_SCORE:0.6}"
     timeout: 5s
   openviking:
     enabled: "${OPENVIKING_ENABLED:false}"
     base-url: "${OPENVIKING_BASE_URL:http://127.0.0.1:1933}"
-    api-key: "${OPENVIKING_API_KEY:}"
+    api-key: "${OPENVIKING_API_KEY:cXVhbGl0eS1sYWI.aW52ZXN0aWdhdG9y.MTZiNTY0OWJhMTE2ZWFkMzYzZjIwZWQ0M2NkNTk3ZjIyMjk2MDEwZTdjMzU3Yzg0MjVjODFiMmFlNzk5NTFkMg}"
     namespace: "${OPENVIKING_NAMESPACE:complaint-assistant}"
     timeout: "${OPENVIKING_TIMEOUT:5s}"
   memory:

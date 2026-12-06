@@ -14,6 +14,7 @@ const sessionStorageKey = "complaint-assistant-session";
 
 const toolLabels = {
   query_complaint: "查询工单",
+  assess_complaint_follow_up: "评估投诉跟进",
   search_complaint_policy: "检索规范",
   prepare_complaint_reminder: "准备催办",
   load_skill_through_path: "加载技能"

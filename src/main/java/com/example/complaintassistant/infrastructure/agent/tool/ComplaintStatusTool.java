@@ -2,6 +2,7 @@ package com.example.complaintassistant.infrastructure.agent.tool;
 
 import com.example.complaintassistant.common.error.ApplicationException;
 import com.example.complaintassistant.common.error.ErrorCode;
+import com.example.complaintassistant.domain.model.ComplaintFollowUp;
 import com.example.complaintassistant.domain.model.ComplaintStatus;
 import com.example.complaintassistant.service.ComplaintService;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -24,6 +25,8 @@ import reactor.core.scheduler.Schedulers;
 public class ComplaintStatusTool {
     public static final String NAME = "query_complaint";
 
+    public static final String FOLLOW_UP_NAME = "assess_complaint_follow_up";
+
     private final ComplaintService complaints;
     private final ObjectMapper json;
 
@@ -45,19 +48,52 @@ public class ComplaintStatusTool {
                     String complaintId,
             Lookup lookup,
             AgentState agentState) {
+        return query(complaintId, lookup, agentState, false);
+    }
+
+    /**
+     * 读取工单事实、最近的本地催办记录和业务允许建议的下一步。
+     *
+     * @param complaintId 用户原话中的完整投诉单号
+     * @param lookup SDK 注入的本轮查询记录
+     * @param agentState SDK 注入的会话状态，用于核对单号来源
+     * @return 本轮评估结果或明确的查询状态
+     */
+    @Tool(
+            name = FOLLOW_UP_NAME,
+            description = "为本人投诉单评估下一步，查询最新进展、已有催办记录和可选操作。仅查询，不会新建催办",
+            readOnly = true,
+            stateInjected = true)
+    public Mono<ToolResultBlock> assessFollowUp(
+            @ToolParam(name = "complaint_id", description = "用户选定的完整投诉单号，按原样传入") String complaintId,
+            Lookup lookup,
+            AgentState agentState) {
+        return query(complaintId, lookup, agentState, true);
+    }
+
+    /** 两种查单共用用户身份、单号来源校验和单轮范围限制。 */
+    private Mono<ToolResultBlock> query(
+            String complaintId, Lookup lookup, AgentState agentState, boolean followUp) {
         String id = ComplaintIdMatcher.mentionedId(complaintId, agentState);
         if (lookup == null || id == null) {
             return Mono.just(ToolResultBlock.text("COMPLAINT_ID_REQUIRED"));
         }
-        return lookup.execute(id, () -> fetchComplaint(id, lookup));
+        return lookup.execute(id, followUp, () -> fetchComplaint(id, lookup, followUp));
     }
 
-    /** 调用业务服务后，把同一份事实交给模型和 HTTP 响应使用。 */
-    private ToolResultBlock fetchComplaint(String id, Lookup lookup) {
+    /** 向模型返回本次实际查询的数据，接口也能用同一份工单事实渲染卡片。 */
+    private ToolResultBlock fetchComplaint(String id, Lookup lookup, boolean followUp) {
         try {
-            lookup.result = complaints.findOwned(lookup.userId, id);
+            if (followUp) {
+                ComplaintFollowUp assessment = complaints.assessFollowUp(lookup.userId, id);
+                lookup.result = assessment == null ? null : assessment.complaint();
+                return ToolResultBlock.text(
+                        assessment == null ? "NOT_FOUND" : json.writeValueAsString(assessment));
+            }
+            ComplaintStatus status = complaints.findOwned(lookup.userId, id);
+            lookup.result = status;
             return ToolResultBlock.text(
-                    lookup.result == null ? "NOT_FOUND" : json.writeValueAsString(lookup.result));
+                    status == null ? "NOT_FOUND" : json.writeValueAsString(status));
         } catch (DataAccessException | JsonProcessingException error) {
             lookup.failed = true;
             return ToolResultBlock.error("COMPLAINT_LOOKUP_UNAVAILABLE");
@@ -69,21 +105,32 @@ public class ComplaintStatusTool {
     public static final class Lookup {
         private final String userId;
         private String complaintId;
-        private Mono<ToolResultBlock> lookupResult;
+        private Mono<ToolResultBlock> statusResult;
+        private Mono<ToolResultBlock> followUpResult;
         private volatile ComplaintStatus result;
         private volatile boolean failed;
 
-        /** 同一轮重复查询同一单时复用查询结果。 */
+        /** 同一轮锁定一张工单。同类查询重复调用时，用首次结果回答。 */
         private synchronized Mono<ToolResultBlock> execute(
-                String id, Callable<ToolResultBlock> query) {
-            if (lookupResult == null) {
-                complaintId = id;
-                lookupResult =
+                String id, boolean followUp, Callable<ToolResultBlock> query) {
+            if (complaintId != null && !complaintId.equals(id)) {
+                return Mono.just(ToolResultBlock.text("ONE_COMPLAINT_PER_MESSAGE"));
+            }
+            complaintId = id;
+            if (followUp) {
+                if (followUpResult == null) {
+                    followUpResult =
+                            Mono.fromCallable(query)
+                                    .subscribeOn(Schedulers.boundedElastic())
+                                    .cache();
+                }
+                return followUpResult;
+            }
+            if (statusResult == null) {
+                statusResult =
                         Mono.fromCallable(query).subscribeOn(Schedulers.boundedElastic()).cache();
             }
-            return complaintId.equals(id)
-                    ? lookupResult
-                    : Mono.just(ToolResultBlock.text("ONE_COMPLAINT_PER_MESSAGE"));
+            return statusResult;
         }
 
         /** 真实记录独立于模型回复返回，查单故障统一由 HTTP 层报告。 */

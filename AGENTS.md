@@ -6,7 +6,7 @@ Spring Bean 的必需依赖采用构造器注入。构造器只给 `final` 字�
 
 框架已提供满足业务需求的实现时，直接使用与项目版本匹配的官方模块。应用层负责编排业务，配置类负责装配官方组件。官方能力与需求有差异时，先说明具体差异，再决定扩展方式。
 
-AgentScope 使用官方 RedisDistributedStore 提供共享工作区，应用读取同一个 Redis URL 装配官方组件。启用 OpenViking 后，通过 AgentStateStore 保存会话状态，Redis 作为旧会话迁移来源。HTTP 请求直接提交给 HarnessAgent，应用层不使用会话锁。
+AgentScope 使用官方 RedisDistributedStore 提供共享工作区，应用复用 Spring Boot 解析的 Redis 连接信息装配官方组件。启用 OpenViking 后，通过 AgentStateStore 保存会话状态，Redis 作为旧会话迁移来源。HTTP 请求直接提交给 HarnessAgent，应用层不使用会话锁。
 
 AgentScope 概念在请求、应用服务、SDK 调用和测试中沿用框架命名，例如 `sessionId`、`userId`、`sysPrompt`、`stateStore`。可空性和参数来源写在注释里。同一会话标识统一叫 `sessionId`；投诉单标识统一叫 `complaintId`。
 

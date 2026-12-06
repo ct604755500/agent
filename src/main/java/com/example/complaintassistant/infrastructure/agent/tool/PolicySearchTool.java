@@ -9,9 +9,12 @@ import io.agentscope.core.message.ToolResultBlock;
 import io.agentscope.core.tool.Tool;
 import io.agentscope.core.tool.ToolParam;
 import java.io.IOException;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,6 +29,7 @@ import reactor.core.scheduler.Schedulers;
 public class PolicySearchTool {
     public static final String NAME = "search_complaint_policy";
     private static final int MAX_QUERY_LENGTH = 240;
+    private static final int MAX_SEARCHES_PER_TURN = 3;
     private static final Logger log = LoggerFactory.getLogger(PolicySearchTool.class);
 
     private final PolicyRetriever retriever;
@@ -45,9 +49,18 @@ public class PolicySearchTool {
         if (context == null) {
             return Mono.just(ToolResultBlock.error("POLICY_CONTEXT_UNAVAILABLE"));
         }
+        if (query == null || query.isBlank() || query.length() > MAX_QUERY_LENGTH) {
+            return retrieve(PolicyEvidence.empty(Status.INVALID_QUERY), context);
+        }
+        String keywords = query.strip();
+        return context.search(keywords, () -> searchKeywords(keywords, context));
+    }
+
+    /** 只有通过校验、且本轮未查过的关键词才会访问 WeKnora。 */
+    private Mono<ToolResultBlock> searchKeywords(String keywords, SearchContext context) {
         return Mono.fromCallable(
                         () -> {
-                            PolicyEvidence evidence = retrieve(query);
+                            PolicyEvidence evidence = retriever.search(keywords);
                             String payload = json.writeValueAsString(evidence);
                             context.record(evidence);
                             return ToolResultBlock.text(payload);
@@ -65,12 +78,14 @@ public class PolicySearchTool {
                         });
     }
 
-    /** 校验关键词，再交给应用配置的规范检索实现。 */
-    private PolicyEvidence retrieve(String query) throws IOException {
-        if (query == null || query.isBlank() || query.length() > MAX_QUERY_LENGTH) {
-            return PolicyEvidence.empty(Status.INVALID_QUERY);
-        }
-        return retriever.search(query.strip());
+    /** 无效关键词也要返回明确结果，方便模型补全输入。 */
+    private Mono<ToolResultBlock> retrieve(PolicyEvidence evidence, SearchContext context) {
+        return Mono.fromCallable(
+                () -> {
+                    String payload = json.writeValueAsString(evidence);
+                    context.record(evidence);
+                    return ToolResultBlock.text(payload);
+                });
     }
 
     /** 单轮检索记录。模型一轮里查了多次时，把实际找到的条款合在一起。 */
@@ -84,8 +99,24 @@ public class PolicySearchTool {
                         Status.NO_MATCH,
                         Status.UNAVAILABLE);
 
+        private final Map<String, Mono<ToolResultBlock>> searches = new HashMap<>();
         private final Set<PolicyCitation> citations = new LinkedHashSet<>();
         private Status emptyResultStatus = Status.NOT_REQUESTED;
+
+        /** 允许改写关键词。相同查询复用结果，并行调用也最多发出三次不同的查询。 */
+        private synchronized Mono<ToolResultBlock> search(
+                String keywords, Supplier<Mono<ToolResultBlock>> request) {
+            Mono<ToolResultBlock> cached = searches.get(keywords);
+            if (cached != null) {
+                return cached;
+            }
+            if (searches.size() >= MAX_SEARCHES_PER_TURN) {
+                return Mono.just(ToolResultBlock.text("POLICY_SEARCH_LIMIT_REACHED"));
+            }
+            Mono<ToolResultBlock> pending = request.get().cache();
+            searches.put(keywords, pending);
+            return pending;
+        }
 
         /** 同一轮的检索可能并行完成，这里只合并内存里的结果。 */
         private synchronized void record(PolicyEvidence evidence) {

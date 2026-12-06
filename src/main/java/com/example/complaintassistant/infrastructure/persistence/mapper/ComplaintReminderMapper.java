@@ -1,5 +1,6 @@
 package com.example.complaintassistant.infrastructure.persistence.mapper;
 
+import com.example.complaintassistant.domain.model.ComplaintFollowUp.LatestReminder;
 import com.example.complaintassistant.domain.model.ComplaintReminder;
 import com.example.complaintassistant.domain.model.ComplaintReminder.Status;
 import java.util.List;
@@ -36,6 +37,19 @@ public interface ComplaintReminderMapper {
         """)
     List<ComplaintReminder> findSessionReminders(
             @Param("userId") String userId, @Param("sessionId") String sessionId);
+
+    /** 按工单查本人最新的有效记录。换会话后也能看到历史进展，已取消的草稿不参与判断。 */
+    @Select(
+            """
+        SELECT status, CAST(reminder_id AS TEXT) AS reminder_id, decided_at
+        FROM complaint_reminder
+        WHERE user_id = #{userId} AND complaint_id = #{complaintId}
+          AND status IN ('DRAFT', 'SUBMITTED')
+        ORDER BY created_at DESC, draft_id DESC
+        LIMIT 1
+        """)
+    LatestReminder findLatestActive(
+            @Param("userId") String userId, @Param("complaintId") String complaintId);
 
     /** 在决定事务内锁定一份本人、本会话的草稿，其他请求等待这份草稿的决定提交。 */
     @Select(

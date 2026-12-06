@@ -4,7 +4,7 @@
 
 ## 本地运行
 
-1. 使用 Java 21 和 Maven 3.9+。开发库复用虚拟机的 `WeKnora-postgres`，JDBC 连接到 `192.168.56.10:5432/complaint_assistant`，用户名为 `quality_agent`。本机用 Compose 时可执行 `docker compose up -d redis` 启动 Redis。
+1. 使用 Java 21 和 Maven 3.9+。开发库复用虚拟机的 `WeKnora-postgres`，JDBC 连接到 `192.168.56.10:5432/complaint_assistant`，用户名为 `quality_agent`。本机 Redis 连接写在 `config/application.yml`。Agent 和 WeKnora 共用虚拟机 Redis 的密码，Agent 使用 `192.168.56.10:16379` 的 2 号库。
 2. 配置 APP_AGENT_MODEL_NAME，例如 qwen-plus 或 dashscope:qwen-plus。凭据用 DASHSCOPE_API_KEY 或 APP_AGENT_API_KEY 注入。需要指定地域时配置 APP_AGENT_BASE_URL，并使用 DashScope 原生接口。缺少模型名或凭据时，应用启动失败。
 3. 执行 `mvn verify`。运行 `tools/start-with-weknora.ps1` 时会从 `.local/postgres.clixml` 加载开发库密码。IDE 直接启动时设置 `SPRING_DATASOURCE_PASSWORD`。Flyway 在应用启动时按顺序应用尚未执行的数据库脚本。
 4. 运行 [requests.http](requests.http) 验证已导入的开发工单。迁移过程和测试数据见 [第二阶段指南](docs/stage-2-guide.md)。
@@ -37,7 +37,7 @@
 ## 多副本部署
 
 - 所有副本使用同一个 PostgreSQL 服务、同一个 Redis 主服务端点、同一个 app.memory.key-prefix 和稳定的 Agent ID。每个副本的工作区模板可独立部署。AgentScope 2.0.4 按 RemoteFilesystemSpec 的路由规则将共享文件存进 Redis。
-- Redis 地址、凭据和库号统一写在 `spring.data.redis.url`，TLS 使用 `rediss://`。共享工作区由官方 RedisDistributedStore 管理。启用 OpenViking 时，各副本使用同一个 OpenViking 地址、用户和应用目录。
+- Redis 在 `spring.data.redis` 下配置 `host`、`port`、`password` 和 `database`，本机使用默认账号。启用 TLS 时设置 `ssl.enabled`，部署也可使用 `spring.data.redis.url`。共享工作区由官方 RedisDistributedStore 管理。启用 OpenViking 时，各副本使用同一个 OpenViking 地址、用户和应用目录。
 - 应用接到请求后直接调用 HarnessAgent，模型调用受 app.agent.timeout 限制。同一实例内同会话的调用由 SDK 串行，跨实例重叠提交没有应用层顺序保证。
 - 默认使用 Redis 存取 AgentScope 会话状态。切换到 OpenViking 后，旧会话可按需迁移。共享工作区的 JSON 也由 SDK 处理。Redis 落盘由服务端负责，本地 Compose 使用 AOF、每秒同步及 `/data` 数据卷。生产 Redis 按业务要求设置持久化和备份。
 - 镜像监听容器的 8088 端口，用于本地或内部联调。使用 /actuator/health/liveness 和 /actuator/health/readiness 做探测。

@@ -41,6 +41,7 @@ class AgentToolkitConfigurationTest {
                             assertThat(toolkit.getToolNames())
                                     .containsExactlyInAnyOrder(
                                             ComplaintStatusTool.NAME,
+                                            ComplaintStatusTool.FOLLOW_UP_NAME,
                                             PolicySearchTool.NAME,
                                             ReminderPreparationTool.NAME,
                                             "extra_tool");
